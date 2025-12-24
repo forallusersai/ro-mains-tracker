@@ -1,0 +1,205 @@
+<!DOCTYPE html>
+<html lang="hi">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>RO Mains Tracker</title>
+
+<meta name="theme-color" content="#2563eb">
+<meta name="mobile-web-app-capable" content="yes">
+
+<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+
+<style>
+body{font-family:Arial;background:#f3f4f6;margin:0;padding:12px;}
+h1,h2,h3{text-align:center;margin:8px 0;}
+.section{background:#fff;padding:12px;border-radius:12px;
+box-shadow:0 3px 8px rgba(0,0,0,.12);margin-bottom:14px;}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:6px;}
+
+.item{display:flex;align-items:center;gap:6px;}
+.item label{flex:1;font-size:13px;font-weight:bold;}
+.item input{width:50px;padding:4px;}
+
+.mini-bar{width:70px;height:14px;background:#e5e7eb;border-radius:7px;overflow:hidden;}
+.mini-fill{height:100%;width:0%;}
+
+.progress{height:20px;background:#ddd;border-radius:10px;overflow:hidden;margin-top:6px;}
+.progress-fill{height:100%;color:#fff;font-size:12px;font-weight:bold;
+text-align:center;line-height:20px;}
+
+.gs{background:#2563eb;}
+.gh{background:#7c3aed;}
+.ca{background:#f97316;}
+.hi{background:#16a34a;}
+.es{background:#eab308;color:#000;}
+
+.countdown{text-align:center;font-size:26px;font-weight:900;color:#dc2626;margin-bottom:10px;}
+
+.pie-wrap{background:#fff;padding:12px;border-radius:12px;
+box-shadow:0 3px 8px rgba(0,0,0,.12);}
+.pies{display:flex;flex-wrap:wrap;justify-content:space-around;gap:12px;}
+.pie{width:110px;text-align:center;font-size:12px;}
+canvas{width:110px!important;height:110px!important;}
+</style>
+</head>
+
+<body>
+
+<h1>📊 RO MAINS TRACKER</h1>
+<div class="countdown" id="countdown"></div>
+
+<div id="app"></div>
+
+<!-- PIE CHARTS (BOTTOM) -->
+<div class="pie-wrap">
+  <h2>🥧 Overall Snapshot</h2>
+  <div class="pies">
+    <div class="pie">GS<br><canvas id="p_gs"></canvas></div>
+    <div class="pie">Ghatna<br><canvas id="p_gh"></canvas></div>
+    <div class="pie">Current<br><canvas id="p_ca"></canvas></div>
+    <div class="pie">Hindi<br><canvas id="p_hi"></canvas></div>
+    <div class="pie">Nibandh<br><canvas id="p_es"></canvas></div>
+  </div>
+</div>
+
+<script>
+/* ================= COUNTDOWN ================= */
+const examDate=new Date("2026-01-31");
+setInterval(()=>{
+ const d=Math.max(0,Math.floor((examDate-new Date())/(1000*60*60*24)));
+ countdown.innerText="RO MAINS – "+d+" दिन शेष";
+},1000);
+
+/* ================= INDEXED DB ================= */
+let db;
+const req=indexedDB.open("RO_MAINS_DB",1);
+req.onupgradeneeded=e=>{
+ db=e.target.result;
+ db.createObjectStore("store",{keyPath:"id"});
+};
+req.onsuccess=e=>{
+ db=e.target.result;
+ loadAll();
+};
+
+/* ================= DATA ================= */
+const DATA={
+ "GS Static": ["Ancient","Medieval","Modern","Indian Geo","World Geo","Polity","Economy","Environment","Biology","Physics","Chemistry","Agriculture","UP Special"],
+ "Ghatna Chakra": ["Ancient","Medieval","Modern","Indian Geo","World Geo","Polity","Economy","Environment","Biology","Physics","Chemistry","Agriculture","UP Special"],
+ "Current Affairs": ["Jan 2025","Feb 2025","Mar 2025","Apr 2025","May 2025","Jun 2025","Jul 2025","Aug 2025","Sep 2025","Oct 2025","Nov 2025","Dec 2025","Jan 2026"],
+ "Hindi Language": ["Passage","Tabular","Letters","Admin Vocab","Muhavre","Computer"],
+ "Hindi Grammar": ["Vilom","Vartani","One Word","Tatsam","Visheshan"],
+ "Nibandh": ["Nibandh-1","Nibandh-2","Nibandh-3"]
+};
+
+const COLORS={
+ "GS Static":"gs",
+ "Ghatna Chakra":"gh",
+ "Current Affairs":"ca",
+ "Hindi Language":"hi",
+ "Hindi Grammar":"hi",
+ "Nibandh":"es"
+};
+
+/* ================= BUILD UI ================= */
+const app=document.getElementById("app");
+Object.keys(DATA).forEach(section=>{
+ const id=section.replace(/\s/g,"_");
+ const color=COLORS[section];
+ let html=`<div class="section"><h2>${section}</h2><div class="grid">`;
+ DATA[section].forEach((t,i)=>{
+  html+=`
+   <div class="item">
+    <label>${t}</label>
+    <input id="${id}_${i}" type="number">
+    <div class="mini-bar"><div class="mini-fill ${color}" id="${id}_b${i}"></div></div>
+   </div>`;
+ });
+ html+=`</div>
+ <div class="progress"><div id="${id}_avg" class="progress-fill ${color}">0%</div></div>
+ </div>`;
+ app.innerHTML+=html;
+});
+
+/* ================= SAVE / LOAD ================= */
+function saveAll(){
+ let obj={};
+ Object.keys(DATA).forEach(section=>{
+  const id=section.replace(/\s/g,"_");
+  obj[id]=DATA[section].map((_,i)=>+document.getElementById(id+"_"+i).value||0);
+ });
+ const tx=db.transaction("store","readwrite");
+ tx.objectStore("store").put({id:"all",data:obj});
+}
+
+function loadAll(){
+ const tx=db.transaction("store","readonly");
+ const r=tx.objectStore("store").get("all");
+ r.onsuccess=()=>{
+  if(!r.result) return;
+  const d=r.result.data;
+  Object.keys(d).forEach(id=>{
+   d[id].forEach((v,i)=>{
+    const el=document.getElementById(id+"_"+i);
+    if(el) el.value=v;
+   });
+  });
+ };
+}
+
+/* ================= HELPERS ================= */
+function avg(a){return a.length?Math.round(a.reduce((x,y)=>x+y,0)/a.length):0;}
+
+/* ================= PIE CHARTS ================= */
+function makePie(id,color){
+ return new Chart(document.getElementById(id),{
+  type:"pie",
+  data:{labels:["Done","Left"],
+    datasets:[{data:[0,100],backgroundColor:[color,"#e5e7eb"]}]},
+  options:{responsive:false,plugins:{legend:{display:false}}}
+ });
+}
+const PIE={
+ gs: makePie("p_gs","#2563eb"),
+ gh: makePie("p_gh","#7c3aed"),
+ ca: makePie("p_ca","#f97316"),
+ hi: makePie("p_hi","#16a34a"),
+ es: makePie("p_es","#eab308")
+};
+
+/* ================= UPDATE LOOP ================= */
+setInterval(()=>{
+ let sums={gs:[],gh:[],ca:[],hi:[],es:[]};
+
+ Object.keys(DATA).forEach(section=>{
+  const id=section.replace(/\s/g,"_");
+  const color=COLORS[section];
+  const arr=DATA[section].map((_,i)=>+document.getElementById(id+"_"+i).value||0);
+  arr.forEach((v,i)=>document.getElementById(id+"_b"+i).style.width=v+"%");
+  const a=avg(arr);
+  const bar=document.getElementById(id+"_avg");
+  bar.style.width=a+"%";
+  bar.innerText=a+"%";
+  sums[color].push(a);
+ });
+
+ // section aggregates for pies
+ const gsA=avg(sums.gs);
+ const ghA=avg(sums.gh);
+ const caA=avg(sums.ca);
+ const hiA=avg(sums.hi);
+ const esA=avg(sums.es);
+
+ PIE.gs.data.datasets[0].data=[gsA,100-gsA]; PIE.gs.update();
+ PIE.gh.data.datasets[0].data=[ghA,100-ghA]; PIE.gh.update();
+ PIE.ca.data.datasets[0].data=[caA,100-caA]; PIE.ca.update();
+ PIE.hi.data.datasets[0].data=[hiA,100-hiA]; PIE.hi.update();
+ PIE.es.data.datasets[0].data=[esA,100-esA]; PIE.es.update();
+
+ if(db) saveAll();
+},1000);
+</script>
+
+</body>
+</html>
